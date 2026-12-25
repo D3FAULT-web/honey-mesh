@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Honey Mesh • Sensor operations</title>
+<script defer src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+*{box-sizing:border-box}body{background:#07121c;color:#edf6fc;font:15px system-ui;margin:0}
+main{max-width:1120px;margin:auto;padding:5vw 24px}header,.cards{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between}h1{font:bold 36px system-ui!important;letter-spacing:-1px}
+small,label{font:13px monospace;color:#67e8ce}section,article,select,input{border:1px solid #244156;background:#0d1f2c;border-radius:12px;padding:18px}
+article{flex:1;min-width:145px}b{display:block;font:32px monospace;margin-top:10px}section,.cards{margin-top:20px}
+table{width:100%;text-align:left;white-space:nowrap;border-collapse:collapse}td,th{padding:12px 12px 12px 0;border-bottom:1px solid #223945}th,p{color:#9bb5c7}
+select,input{padding:10px!important;color:white;background:#102638!important}h2{font:bold 18px system-ui!important;margin-bottom:12px!important}
+</style></head>
+<body><main>
+<header><div><small>DECOY OPERATIONS &nbsp; / &nbsp; 01</small><h1>Honey Mesh</h1></div>
+<label>Dataset <select id="mode"><option value="primary">Primary</option><option value="simulation">Simulation</option></select></label></header>
+<p id="state" role="status">Connecting</p>
+<div class="cards"><article>Unique events<b id="events">–</b></article><article>Source addresses<b id="sources">–</b></article><article>Cross-sensor cases<b style="color:#ffbf69" id="cases">–</b></article></div>
+<section><h2>Activity in the last 24 occupied windows</h2><p>Five-minute buckets · UTC · gaps omitted</p>
+<div style="height:210px"><canvas id="plot" aria-label="Events per window"></canvas><p id="fallback"></p></div></section>
+<section style="overflow:auto"><header><h2>Recent cases</h2><input type="search" placeholder="Filter source or sensor" aria-label="Filter cases" id="filter"></header>
+<p>Latest 30 · Four or more events across at least two sensors</p>
+<table><thead><tr><th>Window start (UTC)</th><th>Source</th><th>Sensors</th><th>Ports</th><th>Events</th></tr></thead><tbody id="rows"></tbody></table><p id="empty"></p></section>
+<div id="poll" hx-get="/api/report" hx-include="#mode" hx-trigger="every 5s" hx-swap="none"></div>
+</main>
+<script>
+const el=id=>document.getElementById(id), utc=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ')
+let chart, records=[]
+el('mode').name='mode'
+function filter(){
+ const body=el('rows'), query=el('filter').value.toLowerCase()
+ body.replaceChildren()
+ for(const r of records){
+  if(![r.ip].concat(r.nodes).join(' ').toLowerCase().includes(query))continue
+  const row=body.insertRow()
+  for(const v of [utc(r.bucket),r.ip,r.nodes.join(', '),r.ports,r.hits])row.insertCell().textContent=v
+ }
+ el('empty').textContent=body.rows.length?'':'No matching cases.'
+}
+function render(data){
+ if(data.mode!==el('mode').value)return
+ records=data.recent
+ filter()
+ for(const k of ['events','sources','cases'])el(k).textContent=data[k].toLocaleString('en-US')
+ el('state').textContent='Updated '+new Date().toLocaleTimeString()+' · '+data.mode+' · refresh every 5 s'
+ const labels=data.timeline.map(r=>utc(r.bucket)),hits=data.timeline.map(r=>r.hits)
+ if(chart)chart.destroy()
+ el('plot').hidden=!window.Chart||!hits.length
+ el('fallback').textContent=!hits.length?'Waiting for events':!window.Chart?'Event counts by window: '+hits.join(', '):''
+ if(!el('plot').hidden)chart=new Chart(el('plot'),{type:'bar',data:{labels,datasets:[{label:'Events',data:hits,backgroundColor:'#55daca',maxBarThickness:48,borderRadius:5}]},options:{animation:false,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#acc5d6',maxTicksLimit:6}},y:{beginAtZero:true,ticks:{color:'#acc5d6'}}}}})
+}
+function failed(){el('state').textContent='Refresh failed · data may be stale'}
+async function refresh(){
+ try{const r=await fetch('/api/report?mode='+el('mode').value);if(!r.ok)throw Error();render(await r.json())}catch{failed()}
+}
+el('filter').oninput=filter
+el('mode').onchange=()=>{render({mode:el('mode').value,recent:[],timeline:[],events:0,cases:0,sources:0});el('state').textContent='Loading';refresh()}
+document.body.addEventListener('htmx:afterRequest',e=>e.detail.successful?render(JSON.parse(e.detail.xhr.responseText)):failed())
+document.addEventListener('DOMContentLoaded',()=>{refresh();if(!window.htmx)setInterval(refresh,5000)})
+</script></body></html>

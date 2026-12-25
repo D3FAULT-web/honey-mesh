@@ -1,0 +1,2 @@
+[COVER_IMAGE_PROMPT]
+Generate a 16:9 landscape editorial photograph, full bleed. A tangible miniature data center architecture on a midnight blue matte drafting table, three separate brushed metal decoy sensor boxes connected with elegant luminous cyan fiber optic cables to a single central clear glass collector with amber pulses inside it. Cinematic oblique macro lens, premium industrial design, dramatic soft shadows, restrained colors, credible hardware and precision. No text, letters, numbers, logos, watermark, credits, people or labels anywhere.
